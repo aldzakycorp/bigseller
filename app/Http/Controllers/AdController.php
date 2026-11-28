@@ -222,18 +222,26 @@ class AdController extends Controller
         $date = now()->toDateString();
         $campaignName = trim((string) ($data['campaign_name'] ?? '')) ?: 'Biaya Iklan Manual ('.$storeName.')';
 
-        $existing = AdRecord::query()
+        $matches = AdRecord::query()
             ->where('store_id', $storeId)
             ->where('date', $date)
-            ->where('campaign_name', $campaignName)
-            ->first();
+            ->whereRaw('LOWER(TRIM(campaign_name)) = ?', [mb_strtolower($campaignName)])
+            ->orderByDesc('id')
+            ->get();
+
+        $existing = $matches->first();
 
         if ($existing) {
-            $existing->cost += (float) $data['cost'];
+            if ($matches->count() > 1) {
+                AdRecord::query()->whereIn('id', $matches->slice(1)->pluck('id'))->delete();
+            }
+
+            $existing->cost = (float) $data['cost'];
             $existing->store = $storeName;
+            $existing->campaign_name = $campaignName;
             $existing->save();
 
-            return back()->with('success', 'Biaya iklan manual digabung ke baris yang sudah ada (tidak ada duplikat).');
+            return back()->with('success', 'Biaya iklan manual diperbarui dengan nilai baru (menimpa data lama tanpa duplikat).');
         }
 
         AdRecord::query()->create([
@@ -333,12 +341,13 @@ class AdController extends Controller
             $q->where('store_id', $store->id);
 
             if ($terms !== []) {
-                $q->orWhere(function (Builder $q) use ($terms) {
-                    $q->whereNull('store_id');
-
-                    foreach ($terms as $term) {
-                        $q->orWhere('store', 'like', '%'.$term.'%');
-                    }
+                $q->orWhere(function (Builder $sub) use ($terms) {
+                    $sub->whereNull('store_id')
+                        ->where(function (Builder $nameQuery) use ($terms) {
+                            foreach ($terms as $term) {
+                                $nameQuery->orWhere('store', 'like', '%'.$term.'%');
+                            }
+                        });
                 });
             }
         });

@@ -453,12 +453,13 @@ class StoreController extends Controller
             $q->where('store_id', $store->id);
 
             if ($terms !== []) {
-                $q->orWhere(function (Builder $q) use ($terms) {
-                    $q->whereNull('store_id');
-
-                    foreach ($terms as $term) {
-                        $q->orWhere('nama_toko', 'like', '%'.$term.'%');
-                    }
+                $q->orWhere(function (Builder $sub) use ($terms) {
+                    $sub->whereNull('store_id')
+                        ->where(function (Builder $nameQuery) use ($terms) {
+                            foreach ($terms as $term) {
+                                $nameQuery->orWhere('nama_toko', 'like', '%'.$term.'%');
+                            }
+                        });
                 });
             }
         });
@@ -472,12 +473,13 @@ class StoreController extends Controller
             $q->where('store_id', $store->id);
 
             if ($terms !== []) {
-                $q->orWhere(function (Builder $q) use ($terms) {
-                    $q->whereNull('store_id');
-
-                    foreach ($terms as $term) {
-                        $q->orWhere('store', 'like', '%'.$term.'%');
-                    }
+                $q->orWhere(function (Builder $sub) use ($terms) {
+                    $sub->whereNull('store_id')
+                        ->where(function (Builder $nameQuery) use ($terms) {
+                            foreach ($terms as $term) {
+                                $nameQuery->orWhere('store', 'like', '%'.$term.'%');
+                            }
+                        });
                 });
             }
         });

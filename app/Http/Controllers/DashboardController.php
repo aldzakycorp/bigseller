@@ -60,13 +60,16 @@ class DashboardController extends Controller
                 $query->where(function ($q) use ($activeStore, $terms) {
                     $q->where('store_id', $activeStore->id);
 
-                    $q->orWhere(function ($q) use ($terms) {
-                        $q->whereNull('store_id');
-
-                        foreach ($terms as $term) {
-                            $q->orWhere('nama_toko', 'like', '%'.$term.'%');
-                        }
-                    });
+                    if ($terms !== []) {
+                        $q->orWhere(function ($sub) use ($terms) {
+                            $sub->whereNull('store_id')
+                                ->where(function ($nameQuery) use ($terms) {
+                                    foreach ($terms as $term) {
+                                        $nameQuery->orWhere('nama_toko', 'like', '%'.$term.'%');
+                                    }
+                                });
+                        });
+                    }
                 });
             } else {
                 $query->whereRaw('1 = 0');

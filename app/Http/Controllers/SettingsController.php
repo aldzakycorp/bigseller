@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\AdRecord;
+use App\Models\HppEntry;
 use App\Models\Order;
 use App\Models\Setting;
+use App\Models\SkuModelRule;
 use App\Models\Store;
 use App\Services\OrderCalculator;
 use Illuminate\Http\Request;
@@ -52,6 +54,19 @@ class SettingsController extends Controller
             'storeStats' => $storeStats,
             'includeTrxFee' => Setting::bool('include_trx_fee'),
             'includeShopVoucher' => Setting::bool('include_shop_voucher'),
+            'skuModelRules' => SkuModelRule::query()
+                ->orderByRaw('LENGTH(keyword) DESC')
+                ->orderBy('id')
+                ->get(),
+            'skuModelOptions' => HppEntry::query()
+                ->select('model')
+                ->distinct()
+                ->orderBy('model')
+                ->pluck('model')
+                ->merge(OrderCalculator::DEFAULT_MODELS)
+                ->filter()
+                ->unique()
+                ->values(),
         ]);
     }
 
@@ -116,6 +131,78 @@ class SettingsController extends Controller
         $this->calculator->recalculate();
 
         return back()->with('success', "Toko {$storeName} beserta pesanan dan iklannya berhasil dihapus.");
+    }
+
+    public function storeSkuRule(Request $request)
+    {
+        $data = $this->validateSkuRule($request);
+        $userId = (int) $request->user()->id;
+
+        if ($this->skuKeywordExists($userId, $data['keyword'])) {
+            return back()->withInput()->withErrors([
+                'sku_keyword' => 'Kata kunci "'.$data['keyword'].'" sudah dipakai aturan lain.',
+            ]);
+        }
+
+        $data['sort_order'] = ((int) SkuModelRule::query()->max('sort_order')) + 1;
+
+        SkuModelRule::query()->create($data);
+
+        $this->calculator->recalculate();
+
+        return back()->with('success', 'Aturan SKU "'.$data['keyword'].'" → model '.$data['model'].' ditambahkan dan pesanan dihitung ulang.');
+    }
+
+    public function updateSkuRule(Request $request, SkuModelRule $rule)
+    {
+        $data = $this->validateSkuRule($request);
+        $userId = (int) $request->user()->id;
+
+        if ($this->skuKeywordExists($userId, $data['keyword'], (int) $rule->id)) {
+            return back()->withInput()->withErrors([
+                'sku_keyword' => 'Kata kunci "'.$data['keyword'].'" sudah dipakai aturan lain.',
+            ]);
+        }
+
+        $rule->update($data);
+
+        $this->calculator->recalculate();
+
+        return back()->with('success', 'Aturan SKU "'.$rule->keyword.'" berhasil diperbarui dan pesanan dihitung ulang.');
+    }
+
+    public function destroySkuRule(SkuModelRule $rule)
+    {
+        $label = $rule->keyword.' → '.$rule->model;
+
+        $rule->delete();
+
+        $this->calculator->recalculate();
+
+        return back()->with('success', "Aturan SKU {$label} dihapus dan pesanan dihitung ulang.");
+    }
+
+    private function validateSkuRule(Request $request): array
+    {
+        $data = $request->validate([
+            'sku_keyword' => ['required', 'string', 'max:50'],
+            'sku_model' => ['required', 'string', 'max:100'],
+        ]);
+
+        return [
+            'keyword' => trim((string) $data['sku_keyword']),
+            'model' => trim((string) $data['sku_model']),
+        ];
+    }
+
+    private function skuKeywordExists(int $userId, string $keyword, ?int $ignoreId = null): bool
+    {
+        return SkuModelRule::query()
+            ->withoutGlobalScope('user')
+            ->where('user_id', $userId)
+            ->whereRaw('LOWER(keyword) = ?', [mb_strtolower($keyword)])
+            ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->exists();
     }
 
     private function validateStore(Request $request, ?Store $store = null): array

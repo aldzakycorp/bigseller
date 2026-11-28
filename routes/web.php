@@ -97,6 +97,10 @@ Route::middleware('auth')->group(function () {
     Route::patch('settings/stores/{store}', [SettingsController::class, 'updateStore'])->name('settings.stores.update');
     Route::delete('settings/stores/{store}', [SettingsController::class, 'destroyStore'])->name('settings.stores.destroy');
 
+    Route::post('settings/sku-rules', [SettingsController::class, 'storeSkuRule'])->name('settings.sku-rules.store');
+    Route::patch('settings/sku-rules/{rule}', [SettingsController::class, 'updateSkuRule'])->name('settings.sku-rules.update');
+    Route::delete('settings/sku-rules/{rule}', [SettingsController::class, 'destroySkuRule'])->name('settings.sku-rules.destroy');
+
     Route::post('demo', [DemoController::class, 'load'])->name('demo.load');
 
     Route::get('formula', fn () => view('formula'))->name('formula');

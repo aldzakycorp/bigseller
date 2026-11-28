@@ -42,7 +42,7 @@
                         <td class="p-3 font-bold text-brand-700">Kolom S</td>
                         <td class="p-3 font-semibold">model2</td>
                         <td class="p-3 font-mono text-[11px]">ISNUMBER(SEARCH("hoodie", D2))...</td>
-                        <td class="p-3 text-slate-600">Mencari kata kunci <strong>Hoodie, Sweater, Pendek, Panjang</strong> pada kolom <strong>D (SKU)</strong>.</td>
+                        <td class="p-3 text-slate-600">Mencari kata kunci pada kolom <strong>D (SKU)</strong>. Aturan kustom dari <strong>Pengaturan → Pembacaan Model dari SKU</strong> diprioritaskan lebih dulu, lalu kata kunci bawaan <strong>Hoodie, Sweater, Pendek, Panjang</strong>.</td>
                     </tr>
                     <tr>
                         <td class="p-3 font-bold text-brand-700">Kolom T</td>
@@ -54,7 +54,7 @@
                         <td class="p-3 font-bold text-brand-700">Kolom U</td>
                         <td class="p-3 font-semibold">size</td>
                         <td class="p-3 font-mono text-[11px]">SEARCH("6XL", E2) ... s/d "S"</td>
-                        <td class="p-3 text-slate-600">Mengecek ukuran pada <strong>E (Nama Variasi)</strong> dari ukuran terbesar (<code>6XL, 5XL, 4XL, 3XL, 2XL, XL, L, M, S</code>) agar <code>2XL</code> tidak salah terbaca sebagai <code>XL</code> atau <code>L</code>.</td>
+                        <td class="p-3 text-slate-600">Mengambil bagian <strong>paling belakang</strong> dari <strong>E (Nama Variasi)</strong> setelah tanda koma atau hubung, selama berupa ukuran utuh (<code>6XL, 5XL, 4XL, 3XL, 2XL, XL, L, M, S</code>). Alias beruntun dibaca otomatis: <code>XXL</code> → <code>2XL</code>, <code>XXXL</code> → <code>3XL</code>, <code>XXXXL</code> → <code>4XL</code>, <code>XXXXXL</code> → <code>5XL</code>, dan seterusnya.</td>
                     </tr>
                     <tr>
                         <td class="p-3 font-bold text-brand-700">Kolom V</td>
@@ -77,8 +77,8 @@
                     <tr class="bg-amber-50/50">
                         <td class="p-3 font-bold text-amber-800">Kolom Y</td>
                         <td class="p-3 font-semibold">admin</td>
-                        <td class="p-3 font-mono text-[11px]">(I2 / COUNTIF($N$2:$N$10000, N2)) * W2</td>
-                        <td class="p-3 text-slate-600">Membagi <strong>Biaya Pengelolaan (I)</strong> secara proporsional dengan jumlah kemunculan <strong>Nomor Pesanan (N)</strong> yang sama, lalu dikalikan jumlah <strong>isi (W)</strong>. Opsional menambahkan biaya transaksi / voucher toko.</td>
+                        <td class="p-3 font-mono text-[11px]">(I2 / SUMIF($N$2:$N$10000, N2, $W$2:$W$10000)) * W2</td>
+                        <td class="p-3 text-slate-600">Membagi <strong>Biaya Pengelolaan (I)</strong> dengan total seluruh jumlah (<strong>isi</strong>) pada <strong>Nomor Pesanan (N)</strong> yang sama, lalu dikalikan <strong>isi (W)</strong> baris tersebut. Opsional menambahkan biaya transaksi / voucher toko.</td>
                     </tr>
                     <tr>
                         <td class="p-3 font-bold text-brand-700">Kolom Z</td>

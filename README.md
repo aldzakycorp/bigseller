@@ -13,6 +13,8 @@ Aplikasi web berbasis Laravel untuk memproses dan menganalisis data penjualan da
 - **Filter per bulan** di dashboard untuk analisis periode tertentu
 - **Rekap per toko dinamis** dengan breakdown harian & alokasi biaya iklan
 - **Kelola toko** — tambah/ubah/hapus toko, atur Nama Toko, Nama BigSeller, dan Nama Iklan
+- **Pembacaan model dari SKU** — atur sendiri kata kunci SKU → model di Pengaturan (mis. `HD` → Hoodie), diprioritaskan sebelum kata kunci bawaan
+- **Pembacaan size otomatis** — mengambil bagian paling belakang Nama Variasi setelah koma/hubung, dengan normalisasi `XXL` → `2XL` dan `XXXL` → `3XL`
 - **Database HPP** per kombinasi model+size dengan CRUD lengkap
 - **Override model/size** langsung dari tabel dashboard
 - **Ekspor hasil** ke Excel (.xlsx) 3-sheet: pesanan, rekap iklan, database HPP
@@ -110,7 +112,7 @@ Dua opsi yang bisa diaktifkan di Dashboard → Pengaturan Kalkulasi:
 | Sertakan Biaya Transaksi (Kolom J) | ❌ | Tambahkan ke potongan Admin |
 | Sertakan Voucher Toko (Kolom K) | ❌ | Tambahkan ke potongan Admin |
 
-Rumus default Admin = `(Biaya Pengelolaan / COUNTIF(No.Pesanan)) × Qty`
+Rumus default Admin = `(Biaya Pengelolaan / SUMIF(No.Pesanan, Qty)) × Qty`
 
 ---
 
@@ -125,7 +127,7 @@ Rumus default Admin = `(Biaya Pengelolaan / COUNTIF(No.Pesanan)) × Qty`
 | V | warna | Nama Variasi dikurangi size |
 | W | isi | = Jumlah (Kolom G) |
 | X | dana kotor | = Subtotal Produk (Kolom H) |
-| Y | admin | = (Biaya Pengelolaan / order_count) × isi |
+| Y | admin | = (Biaya Pengelolaan / total_isi_pesanan) × isi |
 | Z | pelepasan dana | = dana kotor − admin |
 | AA | HPP | = hpp_unit × isi (lookup dari Database HPP) |
 | AB | omset | = pelepasan dana − HPP |

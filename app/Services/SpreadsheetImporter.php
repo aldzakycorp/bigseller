@@ -59,8 +59,7 @@ class SpreadsheetImporter
             'status_marketplace' => $this->findColIndex($headers, ['status marketplace', 'status pesanan', 'status'], 16),
         ];
 
-        $parsed = [];
-        $seenRows = [];
+        $parsedByKey = [];
         $duplicateCount = 0;
 
         foreach (array_slice($rows, 1) as $r) {
@@ -99,21 +98,17 @@ class SpreadsheetImporter
                 'status_marketplace' => trim((string) ($cell('status_marketplace') ?? '')),
             ];
 
-            $fingerprint = md5(implode('|', array_map(
-                fn ($value) => is_float($value) ? number_format($value, 4, '.', '') : (string) $value,
-                $row
-            )));
+            $key = $this->orderKey($row);
 
-            if (isset($seenRows[$fingerprint])) {
+            if (isset($parsedByKey[$key])) {
                 $duplicateCount++;
-
-                continue;
             }
 
-            $seenRows[$fingerprint] = true;
-
-            $parsed[] = $row;
+            // Data yang lebih baru (baris berikutnya) menimpa data lama untuk key yang sama.
+            $parsedByKey[$key] = $row;
         }
+
+        $parsed = array_values($parsedByKey);
 
         if (count($parsed) === 0) {
             throw new \RuntimeException('File yang diunggah adalah template kosong (tidak ada data pesanan di kolom A-Q).');
@@ -127,6 +122,7 @@ class SpreadsheetImporter
             'inserted' => $stats['inserted'],
             'updated' => $stats['updated'],
             'unchanged' => $stats['unchanged'],
+            'deduped_existing' => $stats['deduped_existing'],
         ];
     }
 
@@ -142,8 +138,25 @@ class SpreadsheetImporter
         $stores = Store::mapFor($userId);
 
         $existing = [];
-        foreach (Order::query()->withoutGlobalScope('user')->where('user_id', $userId)->orderBy('id')->cursor() as $order) {
-            $existing[$this->orderKey($order->only($rawFields))][] = $order;
+        $duplicateIds = [];
+
+        foreach (Order::query()->withoutGlobalScope('user')->where('user_id', $userId)->orderByDesc('id')->cursor() as $order) {
+            $key = $this->orderKey($order->only($rawFields));
+
+            if (isset($existing[$key])) {
+                // Simpan record terbaru (id terbesar), hapus duplikat lama.
+                $duplicateIds[] = $order->id;
+
+                continue;
+            }
+
+            $existing[$key] = $order;
+        }
+
+        if (count($duplicateIds) > 0) {
+            foreach (array_chunk($duplicateIds, 500) as $chunk) {
+                Order::query()->withoutGlobalScope('user')->whereIn('id', $chunk)->delete();
+            }
         }
 
         $inserts = [];
@@ -153,12 +166,8 @@ class SpreadsheetImporter
 
         foreach ($rows as $row) {
             $key = $this->orderKey($row);
-            $match = null;
+            $match = $existing[$key] ?? null;
             $storeId = Store::resolveIdFromMap($stores, $row['nama_toko'] ?? null);
-
-            if (! empty($existing[$key])) {
-                $match = array_shift($existing[$key]);
-            }
 
             if ($match === null) {
                 $inserts[] = $row + [
@@ -196,7 +205,9 @@ class SpreadsheetImporter
             Order::query()->insert($chunk);
         }
 
-        return compact('inserted', 'updated', 'unchanged');
+        $deduped_existing = count($duplicateIds);
+
+        return compact('inserted', 'updated', 'unchanged', 'deduped_existing');
     }
 
     private function importHppSheet(array $rows, int $userId): void
@@ -448,12 +459,13 @@ class SpreadsheetImporter
         }
 
         $sourceName = $file->getClientOriginalName();
+        $deduped = $this->dedupeAdRows($extracted);
 
-        $stats = $this->saveAds($userId, $store, $sourceName, $extracted);
+        $stats = $this->saveAds($userId, $store, $sourceName, $deduped);
 
         return [
-            'count' => count($extracted),
-            'spend' => array_sum(array_column($extracted, 'cost')),
+            'count' => count($deduped),
+            'spend' => array_sum(array_column($deduped, 'cost')),
             'store' => $storeName,
             'file' => $sourceName,
         ] + $stats;
@@ -469,19 +481,43 @@ class SpreadsheetImporter
 
         return DB::transaction(function () use ($userId, $storeName, $storeId, $terms, $sourceName, $rows, $fields) {
             $existing = [];
+            $duplicateIds = [];
+
             $existingQuery = AdRecord::query()
                 ->withoutGlobalScope('user')
                 ->where('user_id', $userId)
                 ->where(function ($q) use ($storeId, $terms) {
                     $q->where('store_id', $storeId);
 
-                    foreach ($terms as $term) {
-                        $q->orWhere('store', 'like', '%'.$term.'%');
+                    if ($terms !== []) {
+                        $q->orWhere(function ($sub) use ($terms) {
+                            $sub->whereNull('store_id')
+                                ->where(function ($nameQuery) use ($terms) {
+                                    foreach ($terms as $term) {
+                                        $nameQuery->orWhere('store', 'like', '%'.$term.'%');
+                                    }
+                                });
+                        });
                     }
                 });
 
-            foreach ($existingQuery->orderBy('id')->get() as $record) {
-                $existing[$this->adKey($record->date, $record->campaign_name)][] = $record;
+            foreach ($existingQuery->orderByDesc('id')->get() as $record) {
+                $key = $this->adKey($record->date, $record->campaign_name);
+
+                if (isset($existing[$key])) {
+                    // Simpan record terbaru (id terbesar), hapus duplikat lama.
+                    $duplicateIds[] = $record->id;
+
+                    continue;
+                }
+
+                $existing[$key] = $record;
+            }
+
+            if (count($duplicateIds) > 0) {
+                foreach (array_chunk($duplicateIds, 500) as $chunk) {
+                    AdRecord::query()->withoutGlobalScope('user')->whereIn('id', $chunk)->delete();
+                }
             }
 
             $inserts = [];
@@ -492,12 +528,9 @@ class SpreadsheetImporter
             foreach ($rows as $row) {
                 $row['source_file'] = $sourceName;
                 $row['store'] = $storeName;
-                $key = $this->adKey($row['date'] ?? null, $row['campaign_name'] ?? null);
-                $match = null;
-
-                if (! empty($existing[$key])) {
-                    $match = array_shift($existing[$key]);
-                }
+                $row['date'] = Tanggal::key($row['date'] ?? '');
+                $key = $this->adKey($row['date'], $row['campaign_name'] ?? null);
+                $match = $existing[$key] ?? null;
 
                 if ($match === null) {
                     $inserts[] = $row + [
@@ -511,12 +544,17 @@ class SpreadsheetImporter
                     continue;
                 }
 
-                if ($this->rowMatches($match, $row, $fields)) {
-                    $dirty = (int) $match->store_id !== (int) $storeId || $match->store !== $storeName;
+                $dateNormalized = Tanggal::key((string) $match->date) === $row['date'];
+
+                if ($dateNormalized && $this->rowMatches($match, $row, $fields)) {
+                    $dirty = (int) $match->store_id !== (int) $storeId
+                        || $match->store !== $storeName
+                        || $match->date !== $row['date'];
 
                     if ($dirty) {
                         $match->store_id = $storeId;
                         $match->store = $storeName;
+                        $match->date = $row['date'];
                         $match->save();
                     }
                     $unchanged++;
@@ -540,7 +578,9 @@ class SpreadsheetImporter
                 AdRecord::query()->insert($chunk);
             }
 
-            return compact('inserted', 'updated', 'unchanged');
+            $deduped_existing = count($duplicateIds);
+
+            return compact('inserted', 'updated', 'unchanged', 'deduped_existing');
         });
     }
 
@@ -561,14 +601,23 @@ class SpreadsheetImporter
 
     private function orderKey(array $row): string
     {
-        $orderNumber = trim((string) ($row['nomor_pesanan'] ?? ''));
+        $orderNumber = strtolower($this->canon($row['nomor_pesanan'] ?? ''));
 
         if ($orderNumber !== '') {
-            return 'ORDER|'.$orderNumber.'|'.trim((string) ($row['sku'] ?? '')).'|'.trim((string) ($row['nama_variasi'] ?? ''));
+            $sku = strtolower($this->canon($row['sku'] ?? ''));
+            $variation = strtolower($this->canon($row['nama_variasi'] ?? ''));
+
+            if ($sku === '' && $variation === '') {
+                $product = strtolower($this->canon($row['nama_produk'] ?? ''));
+
+                return 'ORDER|'.$orderNumber.'||'.$product;
+            }
+
+            return 'ORDER|'.$orderNumber.'|'.$sku.'|'.$variation;
         }
 
         return 'ROW|'.md5(implode('|', array_map(
-            fn ($value) => $this->canon($value),
+            fn ($value) => strtolower($this->canon($value)),
             [
                 $row['waktu_pesanan'] ?? null,
                 $row['nama_toko'] ?? null,
@@ -585,7 +634,7 @@ class SpreadsheetImporter
 
     private function adKey($date, $campaign): string
     {
-        return $this->canon($date).'|'.strtolower($this->canon($campaign));
+        return Tanggal::key((string) $date).'|'.strtolower($this->canon($campaign));
     }
 
     private function rowMatches($model, array $row, array $fields): bool
@@ -620,30 +669,21 @@ class SpreadsheetImporter
 
     private function dedupeAdRows(array $rows): array
     {
-        $merged = [];
+        $deduped = [];
 
         foreach ($rows as $row) {
             $date = Tanggal::key($row['date'] ?? '');
             $description = trim(preg_replace('/\s+/', ' ', (string) ($row['campaign_name'] ?? '')) ?? '');
-            $key = $row['store'].'|'.$date.'|'.strtolower($description);
+            $key = strtolower($this->canon($row['store'] ?? '')).'|'.$date.'|'.strtolower($description);
 
             $row['date'] = $date;
             $row['campaign_name'] = $description;
 
-            if (! isset($merged[$key])) {
-                $merged[$key] = $row;
-
-                continue;
-            }
-
-            $merged[$key]['views'] += (int) ($row['views'] ?? 0);
-            $merged[$key]['clicks'] += (int) ($row['clicks'] ?? 0);
-            $merged[$key]['sold'] += (int) ($row['sold'] ?? 0);
-            $merged[$key]['gmv'] += (float) ($row['gmv'] ?? 0);
-            $merged[$key]['cost'] += (float) ($row['cost'] ?? 0);
+            // Jika ada duplikat di file yang sama, pakai data yang lebih baru (menimpa data lama).
+            $deduped[$key] = $row;
         }
 
-        return array_values($merged);
+        return array_values($deduped);
     }
 
     private function extractTransactionHistoryAds(array $rows, UploadedFile $file, string $storeName): ?array
