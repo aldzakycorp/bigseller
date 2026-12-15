@@ -11,7 +11,7 @@ use Carbon\Carbon;
 
 class DashboardStats
 {
-    public function compute(?Store $filterStore = null, string $monthFilter = 'ALL'): array
+    public function compute(?Store $filterStore = null, string $monthFilter = 'ALL', string $dateFrom = '', string $dateTo = ''): array
     {
         $stores = Store::query()->orderBy('sort_order')->orderBy('id')->get();
 
@@ -39,29 +39,37 @@ class DashboardStats
         $bySize = [];
 
         $applyMonthFilter = $monthFilter !== 'ALL' && preg_match('/^\d{4}-\d{2}$/', $monthFilter);
+        $applyDateFilter = $dateFrom !== '' || $dateTo !== '';
 
         foreach (Order::query()->cursor() as $row) {
             $store = $this->matchOrderStore($stores, $row);
-            $group = $store?->name ?? 'Lainnya';
+            if (! $store) {
+                continue;
+            }
+
+            $group = $store->name;
 
             if (! isset($storeStats[$group])) {
                 $storeStats[$group] = $this->emptyStore();
             }
 
-            $matchesFilter = $filterStore === null || ($store && $store->id === $filterStore->id);
+            $matchesFilter = $filterStore === null || $store->id === $filterStore->id;
 
+            $dateKey = Tanggal::key($row->waktu_pesanan);
             $matchesMonth = ! $applyMonthFilter
-                || Rekap::monthKey(Tanggal::key($row->waktu_pesanan)) === $monthFilter;
+                || Rekap::monthKey($dateKey) === $monthFilter;
+            $matchesDate = ! $applyDateFilter || $this->matchesDateRange($dateKey, $dateFrom, $dateTo);
+            $matchesPeriod = $matchesMonth && $matchesDate;
 
             if ($row->is_cancelled) {
-                if ($matchesFilter && $matchesMonth) {
+                if ($matchesFilter && $matchesPeriod) {
                     $totals['cancelledRows']++;
                 }
 
                 continue;
             }
 
-            if ($matchesMonth) {
+            if ($matchesPeriod) {
                 $storeStats[$group]['gross'] += (float) $row->dana_kotor;
                 $storeStats[$group]['release'] += (float) $row->pelepasan_dana;
                 $storeStats[$group]['pcs'] += (float) $row->isi;
@@ -76,7 +84,7 @@ class DashboardStats
                 }
             }
 
-            if (! $matchesFilter || ! $matchesMonth) {
+            if (! $matchesFilter || ! $matchesPeriod) {
                 continue;
             }
 
@@ -112,21 +120,28 @@ class DashboardStats
 
         foreach (AdRecord::query()->cursor() as $ad) {
             $store = $this->matchAdStore($stores, $ad);
-            $group = $store?->name ?? 'Lainnya';
+            if (! $store) {
+                continue;
+            }
+
+            $group = $store->name;
 
             if (! isset($storeStats[$group])) {
                 $storeStats[$group] = $this->emptyStore();
             }
 
-            $matchesFilter = $filterStore === null || ($store && $store->id === $filterStore->id);
+            $matchesFilter = $filterStore === null || $store->id === $filterStore->id;
+            $adDateKey = Tanggal::key($ad->date);
             $matchesMonth = ! $applyMonthFilter
-                || Rekap::monthKey(Tanggal::key($ad->date)) === $monthFilter;
+                || Rekap::monthKey($adDateKey) === $monthFilter;
+            $matchesDate = ! $applyDateFilter || $this->matchesDateRange($adDateKey, $dateFrom, $dateTo);
+            $matchesPeriod = $matchesMonth && $matchesDate;
 
-            if ($matchesMonth) {
+            if ($matchesPeriod) {
                 $storeStats[$group]['ads'] += (float) $ad->cost;
             }
 
-            if ($matchesFilter && $matchesMonth) {
+            if ($matchesFilter && $matchesPeriod) {
                 $totals['adsSpend'] += (float) $ad->cost;
                 $totals['adsRows']++;
             }
@@ -135,11 +150,13 @@ class DashboardStats
         foreach ($storeStats as $key => $stat) {
             $storeStats[$key]['orders'] = count($stat['orders']);
             $storeStats[$key]['netAfterAds'] = $stat['omset'] - $stat['ads'];
+            $storeStats[$key]['saldoRekening'] = $stat['release'] - $stat['ads'];
             $storeStats[$key]['roas'] = $stat['ads'] > 0 ? $stat['gross'] / $stat['ads'] : null;
         }
 
         $totals['uniqueOrders'] = count($uniqueOrders);
         $totals['netAfterAds'] = $totals['profit'] - $totals['adsSpend'];
+        $totals['saldoRekening'] = $totals['release'] - $totals['adsSpend'];
         $totals['adminPct'] = $totals['gross'] > 0 ? ($totals['admin'] / $totals['gross']) * 100 : 0.0;
         $totals['marginPct'] = $totals['release'] > 0 ? ($totals['profit'] / $totals['release']) * 100 : 0.0;
         $totals['netMarginPct'] = $totals['release'] > 0 ? ($totals['netAfterAds'] / $totals['release']) * 100 : 0.0;
@@ -188,7 +205,7 @@ class DashboardStats
         foreach (Order::query()->cursor() as $row) {
             $store = $this->matchOrderStore($stores, $row);
 
-            if ($filterStore && (! $store || $store->id !== $filterStore->id)) {
+            if (! $store || ($filterStore && $store->id !== $filterStore->id)) {
                 continue;
             }
 
@@ -233,7 +250,7 @@ class DashboardStats
         foreach (AdRecord::query()->cursor() as $ad) {
             $store = $this->matchAdStore($stores, $ad);
 
-            if ($filterStore && (! $store || $store->id !== $filterStore->id)) {
+            if (! $store || ($filterStore && $store->id !== $filterStore->id)) {
                 continue;
             }
 
@@ -255,6 +272,8 @@ class DashboardStats
 
         $current['netAfterAds'] = $current['profit'] - $current['adsSpend'];
         $previous['netAfterAds'] = $previous['profit'] - $previous['adsSpend'];
+        $current['saldoRekening'] = $current['release'] - $current['adsSpend'];
+        $previous['saldoRekening'] = $previous['release'] - $previous['adsSpend'];
 
         $metrics = [];
 
@@ -284,6 +303,7 @@ class DashboardStats
             'profit' => 0.0,
             'adsSpend' => 0.0,
             'netAfterAds' => 0.0,
+            'saldoRekening' => 0.0,
         ];
     }
 
@@ -344,6 +364,23 @@ class DashboardStats
         }
 
         return null;
+    }
+
+    private function matchesDateRange(string $dateKey, string $dateFrom, string $dateTo): bool
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateKey)) {
+            return false;
+        }
+
+        if ($dateFrom !== '' && $dateKey < $dateFrom) {
+            return false;
+        }
+
+        if ($dateTo !== '' && $dateKey > $dateTo) {
+            return false;
+        }
+
+        return true;
     }
 
     private function emptyStore(): array

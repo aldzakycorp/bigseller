@@ -8,6 +8,7 @@ use App\Http\Controllers\HppController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StoreController;
+use App\Http\Controllers\SyncController;
 use Illuminate\Support\Facades\Route;
 
 // ─── Auth (guest only) ───────────────────────────────────────────────────────
@@ -33,30 +34,35 @@ Route::middleware('auth')->group(function () {
     Route::get('toko/{store:slug}/iklan', [StoreController::class, 'showIklan'])->name('stores.show.iklan');
     Route::get('toko/{store:slug}/keuangan', [StoreController::class, 'showKeuangan'])->name('stores.show.keuangan');
     Route::get('toko/{store:slug}/saldo', [StoreController::class, 'showSaldo'])->name('stores.show.saldo');
+    Route::get('toko/{store:slug}/saldo-cair', [StoreController::class, 'showSaldoCair'])->name('stores.show.saldo_cair');
 
     // Clothes
     Route::get('clothes/order', fn () => redirect()->route('stores.show.order', ['store' => 'clothes']))->name('stores.clothes.order');
     Route::get('clothes/iklan', fn () => redirect()->route('stores.show.iklan', ['store' => 'clothes']))->name('stores.clothes.iklan');
     Route::get('clothes/keuangan', fn () => redirect()->route('stores.show.keuangan', ['store' => 'clothes']))->name('stores.clothes.keuangan');
     Route::get('clothes/saldo', fn () => redirect()->route('stores.show.saldo', ['store' => 'clothes']))->name('stores.clothes.saldo');
+    Route::get('clothes/saldo-cair', fn () => redirect()->route('stores.show.saldo_cair', ['store' => 'clothes']))->name('stores.clothes.saldo_cair');
 
     // Collection
     Route::get('collection/order', fn () => redirect()->route('stores.show.order', ['store' => 'collection']))->name('stores.collection.order');
     Route::get('collection/iklan', fn () => redirect()->route('stores.show.iklan', ['store' => 'collection']))->name('stores.collection.iklan');
     Route::get('collection/keuangan', fn () => redirect()->route('stores.show.keuangan', ['store' => 'collection']))->name('stores.collection.keuangan');
     Route::get('collection/saldo', fn () => redirect()->route('stores.show.saldo', ['store' => 'collection']))->name('stores.collection.saldo');
+    Route::get('collection/saldo-cair', fn () => redirect()->route('stores.show.saldo_cair', ['store' => 'collection']))->name('stores.collection.saldo_cair');
 
     // H&H
     Route::get('hh/order', fn () => redirect()->route('stores.show.order', ['store' => 'hh']))->name('stores.hnh.order');
     Route::get('hh/iklan', fn () => redirect()->route('stores.show.iklan', ['store' => 'hh']))->name('stores.hnh.iklan');
     Route::get('hh/keuangan', fn () => redirect()->route('stores.show.keuangan', ['store' => 'hh']))->name('stores.hnh.keuangan');
     Route::get('hh/saldo', fn () => redirect()->route('stores.show.saldo', ['store' => 'hh']))->name('stores.hnh.saldo');
+    Route::get('hh/saldo-cair', fn () => redirect()->route('stores.show.saldo_cair', ['store' => 'hh']))->name('stores.hnh.saldo_cair');
 
     // Semua Toko (gabungan seluruh toko)
     Route::get('total/order', [StoreController::class, 'all'])->name('stores.all.order');
     Route::get('total/iklan', [StoreController::class, 'allIklan'])->name('stores.all.iklan');
     Route::get('total/keuangan', [StoreController::class, 'allKeuangan'])->name('stores.all.keuangan');
     Route::get('total/saldo', [StoreController::class, 'allSaldo'])->name('stores.all.saldo');
+    Route::get('total/saldo-cair', [StoreController::class, 'allSaldoCair'])->name('stores.all.saldo_cair');
 
     // Legacy redirects agar URL lama tidak 404
     Route::get('collection', fn () => redirect()->route('stores.show.order', ['store' => 'collection']))->name('stores.collection');
@@ -102,6 +108,13 @@ Route::middleware('auth')->group(function () {
     Route::delete('settings/sku-rules/{rule}', [SettingsController::class, 'destroySkuRule'])->name('settings.sku-rules.destroy');
 
     Route::post('demo', [DemoController::class, 'load'])->name('demo.load');
+
+    Route::get('api/sync/version', [SyncController::class, 'version'])->name('sync.version');
+    Route::get('api/sync/changes', [SyncController::class, 'changes'])->name('sync.changes');
+    Route::post('api/preload/done', function (\Illuminate\Http\Request $request) {
+        $request->session()->forget('preload_cache');
+        return response()->json(['ok' => true]);
+    })->name('preload.done');
 
     Route::get('formula', fn () => view('formula'))->name('formula');
 });

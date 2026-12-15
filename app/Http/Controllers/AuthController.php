@@ -16,7 +16,11 @@ class AuthController extends Controller
             return redirect()->route('dashboard');
         }
 
-        return view('auth.login');
+        return response()
+            ->view('auth.login')
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+            ->header('Pragma', 'no-cache')
+            ->header('Expires', 'Sat, 01 Jan 2000 00:00:00 GMT');
     }
 
     public function register(Request $request)
@@ -37,8 +41,9 @@ class AuthController extends Controller
             'password' => $data['password'],
         ]);
 
-        Auth::login($user);
+        Auth::login($user, true);
         $request->session()->regenerate();
+        $request->session()->put('preload_cache', true);
 
         return redirect()->route('dashboard')->with('success', 'Akun berhasil dibuat. Selamat datang, '.$user->name.'!');
     }
@@ -54,13 +59,14 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (! Auth::attempt($credentials, true)) {
             throw ValidationException::withMessages([
                 'email' => 'Email atau password salah.',
             ]);
         }
 
         $request->session()->regenerate();
+        $request->session()->put('preload_cache', true);
 
         return redirect()->intended(route('dashboard'));
     }

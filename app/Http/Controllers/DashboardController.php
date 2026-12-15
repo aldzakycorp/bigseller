@@ -26,6 +26,10 @@ class DashboardController extends Controller
         $sizeFilter = (string) $request->query('size', 'ALL');
         $statusFilter = (string) $request->query('status', 'ALL');
         $monthFilter = (string) $request->query('month', 'ALL');
+        $dateFrom = trim((string) $request->query('date_from', ''));
+        $dateTo = trim((string) $request->query('date_to', ''));
+        $dateFrom = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom) === 1 ? $dateFrom : '';
+        $dateTo = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo) === 1 ? $dateTo : '';
         $pageSize = (int) $request->query('page_size', 50);
         $pageSize = in_array($pageSize, [25, 50, 100, 500], true) ? $pageSize : 50;
 
@@ -51,7 +55,28 @@ class DashboardController extends Controller
                 ->all();
         }
 
+        $selectedDateIds = null;
+        if ($dateFrom !== '' || $dateTo !== '') {
+            $selectedDateIds = $orderDates
+                ->filter(function ($value) use ($dateFrom, $dateTo) {
+                    $key = Tanggal::key($value);
+                    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $key)) {
+                        return false;
+                    }
+                    if ($dateFrom !== '' && $key < $dateFrom) {
+                        return false;
+                    }
+                    if ($dateTo !== '' && $key > $dateTo) {
+                        return false;
+                    }
+                    return true;
+                })
+                ->keys()
+                ->all();
+        }
+
         $query = Order::query();
+        $storeIds = $stores->pluck('id')->all();
 
         if ($storeFilter !== 'ALL') {
             if ($activeStore) {
@@ -74,6 +99,8 @@ class DashboardController extends Controller
             } else {
                 $query->whereRaw('1 = 0');
             }
+        } else {
+            $query->whereIn('store_id', $storeIds);
         }
 
         if ($modelFilter !== 'ALL') {
@@ -96,6 +123,10 @@ class DashboardController extends Controller
 
         if ($selectedMonthIds !== null) {
             $query->whereIn('id', $selectedMonthIds);
+        }
+
+        if ($selectedDateIds !== null) {
+            $query->whereIn('id', $selectedDateIds);
         }
 
         if ($search !== '') {
@@ -136,7 +167,7 @@ class DashboardController extends Controller
             ->values()
             ->all();
 
-        $stats = $this->stats->compute($activeStore, $monthFilter);
+        $stats = $this->stats->compute($activeStore, $monthFilter, $dateFrom, $dateTo);
 
         return view('dashboard', [
             'orders' => $orders,
@@ -152,10 +183,12 @@ class DashboardController extends Controller
                 'size' => $sizeFilter,
                 'status' => $statusFilter,
                 'month' => $monthFilter,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
                 'page_size' => $pageSize,
             ],
             'aggregate' => $aggregate,
-            'comparison' => $this->stats->compareMonth($activeStore, $monthFilter),
+            'comparison' => ($dateFrom !== '' || $dateTo !== '') ? null : $this->stats->compareMonth($activeStore, $monthFilter),
         ]);
     }
 }

@@ -16,6 +16,7 @@
     $iklanUrl = route($storeRoutes['iklan'], $storeRoutes['params']);
     $keuanganUrl = route($storeRoutes['keuangan'], $storeRoutes['params']);
     $saldoUrl = route($storeRoutes['saldo'], $storeRoutes['params']);
+    $saldoCairUrl = route($storeRoutes['saldo_cair'], $storeRoutes['params']);
     $storeLabel = $store === 'Semua Toko' ? 'Semua Toko' : 'Toko '.$store;
 @endphp
 
@@ -40,6 +41,10 @@
             <a href="{{ $saldoUrl }}"
                class="px-4 py-2 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
                 <i class="fa-solid fa-scale-balanced mr-1.5"></i>Saldo
+            </a>
+            <a href="{{ $saldoCairUrl }}"
+               class="px-4 py-2 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+                <i class="fa-solid fa-money-bill-wave mr-1.5"></i>Saldo Cair
             </a>
         </div>
     @endunless
@@ -114,7 +119,7 @@
             </span>
             @forelse ($availableMonths as $monthOption)
                 @php $isActiveMonth = $monthOption === $activeMonthKey; @endphp
-                <a href="{{ route($storeRoute, array_merge($storeRouteParams, array_filter(['month' => $monthOption, 'q' => $search !== '' ? $search : null]))) }}"
+                <a href="{{ route($storeRoute, array_merge($storeRouteParams, array_filter(['month' => $monthOption, 'q' => $search !== '' ? $search : null, 'date_from' => ($dateFrom ?? '') !== '' ? $dateFrom : null, 'date_to' => ($dateTo ?? '') !== '' ? $dateTo : null]))) }}"
                    class="px-3.5 py-2 rounded-xl text-xs font-bold transition {{ $isActiveMonth ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                     {{ Tanggal::monthLabel($monthOption) }}
                     <span class="ml-1 text-[10px] {{ $isActiveMonth ? 'text-white/60' : 'text-slate-400' }}">{{ $months[$monthOption]['days'] }} hari</span>
@@ -126,6 +131,8 @@
 
         <form action="{{ $orderUrl }}" method="GET" class="flex flex-wrap items-center gap-2.5">
             <input type="hidden" name="month" value="{{ $activeMonthKey }}">
+            <input type="hidden" name="date_from" value="{{ $dateFrom ?? '' }}">
+            <input type="hidden" name="date_to" value="{{ $dateTo ?? '' }}">
             <div class="relative flex-1 min-w-[220px]">
                 <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 text-xs"></i>
                 <input type="text" name="q" value="{{ $search }}" placeholder="Cari No. Pesanan, SKU, Produk, Warna..." class="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-brand-500">
@@ -134,8 +141,27 @@
                 <i class="fa-solid fa-magnifying-glass mr-1"></i> Cari
             </button>
             @if ($search !== '')
-                <a href="{{ route($storeRoute, array_merge($storeRouteParams, $activeMonthKey ? ['month' => $activeMonthKey] : [])) }}" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200">
+                <a href="{{ route($storeRoute, array_merge($storeRouteParams, array_filter(['month' => $activeMonthKey, 'date_from' => ($dateFrom ?? '') !== '' ? $dateFrom : null, 'date_to' => ($dateTo ?? '') !== '' ? $dateTo : null]))) }}" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200">
                     Reset Pencarian
+                </a>
+            @endif
+        </form>
+
+        <form action="{{ $orderUrl }}" method="GET" class="flex flex-wrap items-center gap-2.5">
+            <input type="hidden" name="month" value="{{ $activeMonthKey }}">
+            <input type="hidden" name="q" value="{{ $search }}">
+            <span class="text-xs font-semibold text-slate-600 flex items-center gap-2">
+                <i class="fa-solid fa-calendar text-slate-400"></i> Tanggal
+            </span>
+            <input type="date" name="date_from" value="{{ $dateFrom ?? '' }}" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-brand-500">
+            <span class="text-xs text-slate-400">s/d</span>
+            <input type="date" name="date_to" value="{{ $dateTo ?? '' }}" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-brand-500">
+            <button type="submit" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">
+                <i class="fa-solid fa-filter mr-1"></i> Terapkan
+            </button>
+            @if (($dateFrom ?? '') !== '' || ($dateTo ?? '') !== '')
+                <a href="{{ route($storeRoute, array_merge($storeRouteParams, array_filter(['month' => $activeMonthKey, 'q' => $search !== '' ? $search : null]))) }}" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200">
+                    Reset Tanggal
                 </a>
             @endif
         </form>

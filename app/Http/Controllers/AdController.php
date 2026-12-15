@@ -22,6 +22,8 @@ class AdController extends Controller
         $storeFilter = (string) $request->query('store', 'ALL');
         $activeStore = $storeFilter === 'ALL' ? null : $stores->first(fn ($store) => $store->slug === $storeFilter || $store->name === $storeFilter);
 
+        $storeIds = $stores->pluck('id')->all();
+
         $query = AdRecord::query();
         if ($storeFilter !== 'ALL') {
             if ($activeStore) {
@@ -29,6 +31,8 @@ class AdController extends Controller
             } else {
                 $query->whereRaw('1 = 0');
             }
+        } else {
+            $query->whereIn('store_id', $storeIds);
         }
 
         $records = $query->orderByDesc('date')->orderByDesc('id')->get();
@@ -44,20 +48,13 @@ class AdController extends Controller
             ];
         }
 
-        foreach (AdRecord::query()->cursor() as $ad) {
+        foreach (AdRecord::query()->whereIn('store_id', $storeIds)->cursor() as $ad) {
             $store = $this->matchAdStore($stores, $ad);
-            $key = $store?->name ?? ($ad->store ?: 'Lainnya');
-
-            if (! isset($cards[$key])) {
-                $cards[$key] = [
-                    'name' => $key,
-                    'slug' => null,
-                    'spend' => 0.0,
-                    'gmv' => 0.0,
-                    'count' => 0,
-                ];
+            if (! $store) {
+                continue;
             }
 
+            $key = $store->name;
             $cards[$key]['spend'] += (float) $ad->cost;
             $cards[$key]['gmv'] += (float) $ad->gmv;
             $cards[$key]['count']++;
@@ -65,7 +62,7 @@ class AdController extends Controller
 
         $dailyStats = [];
 
-        foreach (Order::query()->select(['id', 'store_id', 'nama_toko', 'waktu_pesanan', 'isi', 'dana_kotor', 'nomor_pesanan', 'is_cancelled', 'status_marketplace'])->cursor() as $order) {
+        foreach (Order::query()->whereIn('store_id', $storeIds)->select(['id', 'store_id', 'nama_toko', 'waktu_pesanan', 'isi', 'dana_kotor', 'nomor_pesanan', 'is_cancelled', 'status_marketplace'])->cursor() as $order) {
             if ($order->is_cancelled) {
                 continue;
             }
@@ -80,7 +77,11 @@ class AdController extends Controller
             }
 
             $store = $this->matchOrderStore($stores, $order);
-            $storeKey = $store?->id ?? 'other';
+            if (! $store) {
+                continue;
+            }
+
+            $storeKey = $store->id;
             $stats = $dailyStats[$dateKey][$storeKey] ?? ['pcs' => 0.0, 'revenue' => 0.0, 'orders' => []];
             $stats['pcs'] += (float) $order->isi;
             $stats['revenue'] += (float) $order->dana_kotor;
@@ -93,14 +94,18 @@ class AdController extends Controller
         foreach ($records as $ad) {
             $dateKey = Tanggal::key($ad->date);
             $store = $this->matchAdStore($stores, $ad);
-            $storeKey = $store?->id ?? 'other';
+            if (! $store) {
+                continue;
+            }
+
+            $storeKey = $store->id;
             $key = $dateKey.'|'.$storeKey;
 
             if (! isset($daily[$key])) {
                 $stats = $dailyStats[$dateKey][$storeKey] ?? ['pcs' => 0.0, 'revenue' => 0.0, 'orders' => []];
                 $daily[$key] = [
                     'date' => $dateKey,
-                    'store' => $store?->name ?? ($ad->store ?: 'Lainnya'),
+                    'store' => $store->name,
                     'rows' => 0,
                     'sold' => (float) $stats['pcs'],
                     'orders' => count($stats['orders']),

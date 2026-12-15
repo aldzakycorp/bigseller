@@ -59,6 +59,32 @@
                 @endforeach
             </div>
         </div>
+
+        <form action="{{ route('dashboard') }}" method="GET" class="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="store" value="{{ $filters['store'] }}">
+            <input type="hidden" name="month" value="{{ $filters['month'] }}">
+            <input type="hidden" name="q" value="{{ $filters['q'] }}">
+            <input type="hidden" name="model" value="{{ $filters['model'] }}">
+            <input type="hidden" name="size" value="{{ $filters['size'] }}">
+            <input type="hidden" name="status" value="{{ $filters['status'] }}">
+            <input type="hidden" name="page_size" value="{{ $filters['page_size'] }}">
+            <span class="w-12 shrink-0 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <i class="fa-solid fa-calendar mr-1 text-slate-400"></i>Tanggal
+            </span>
+            <div class="flex flex-wrap items-center gap-2">
+                <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500">
+                <span class="text-xs text-slate-400">s/d</span>
+                <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}" class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500">
+                <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition">
+                    <i class="fa-solid fa-filter mr-1"></i> Terapkan
+                </button>
+                @if (($filters['date_from'] ?? '') !== '' || ($filters['date_to'] ?? '') !== '')
+                    <a href="{{ route('dashboard', array_merge(request()->except(['date_from', 'date_to', 'page']), [])) }}" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 transition">
+                        Reset Tanggal
+                    </a>
+                @endif
+            </div>
+        </form>
     </div>
 
     @if ($totals['missingHppRows'] > 0)
@@ -78,7 +104,7 @@
         </div>
     @endif
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between text-slate-400 mb-1.5">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Dana Kotor</span>
@@ -150,6 +176,18 @@
                 <span class="px-1.5 py-0.5 rounded bg-fuchsia-100 font-bold text-fuchsia-800">ROAS {{ number_format($roas, 1) }}x</span>
             </div>
         </a>
+
+        <div class="bg-white rounded-2xl p-4 border border-cyan-200 shadow-sm">
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-700">Saldo Rekening</span>
+                <i class="fa-solid fa-building-columns text-cyan-600 bg-cyan-50 p-2 rounded-lg text-xs"></i>
+            </div>
+            <div class="text-base sm:text-lg font-extrabold text-cyan-700">{{ Format::rupiah($totals['saldoRekening']) }}</div>
+            <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                @include('partials.stat-comparison', ['comparison' => $comparison, 'metricKey' => 'saldoRekening'])
+                <span class="px-1.5 py-0.5 rounded bg-cyan-100 font-bold text-cyan-800">Pelepasan - Iklan</span>
+            </div>
+        </div>
 
         <div class="bg-gradient-to-br from-emerald-600 via-teal-700 to-slate-900 rounded-2xl p-4 text-white shadow-md shadow-emerald-600/15">
             <div class="flex items-center justify-between mb-1.5">
@@ -255,6 +293,8 @@
         <form action="{{ route('dashboard') }}" method="GET" class="p-4 border-b border-slate-200 space-y-3" id="filterForm">
             <input type="hidden" name="store" value="{{ $filters['store'] }}">
             <input type="hidden" name="month" value="{{ $filters['month'] }}">
+            <input type="hidden" name="date_from" value="{{ $filters['date_from'] ?? '' }}">
+            <input type="hidden" name="date_to" value="{{ $filters['date_to'] ?? '' }}">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
                     <h2 class="text-base font-bold text-slate-900">Tabel Kalkulasi Pesanan BigSeller</h2>

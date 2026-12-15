@@ -101,7 +101,7 @@
         @foreach ($byStore as $storeName => $storeCount)
             @if ($storeCount > 0)
             <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs shadow-sm">
-                <span class="w-2 h-2 rounded-full {{ $storeName === 'Lainnya' ? 'bg-slate-400' : 'bg-brand-500' }}"></span>
+                <span class="w-2 h-2 rounded-full bg-brand-500"></span>
                 <span class="font-semibold text-slate-700">{{ $storeName }}</span>
                 <span class="font-bold text-slate-900">{{ Format::number($storeCount) }} baris</span>
             </div>

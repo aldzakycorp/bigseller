@@ -37,7 +37,7 @@ class SpreadsheetImporter
             throw new \RuntimeException('File Excel kosong atau tidak memiliki baris data pesanan.');
         }
 
-        $headers = array_map(fn ($h) => strtolower(trim((string) $h)), $rows[0] ?? []);
+        $headers = array_map(fn ($h) => $this->normalizeHeader($h), $rows[0] ?? []);
 
         $colMap = [
             'waktu_pesanan' => $this->findColIndex($headers, ['waktu pesanan dibuat', 'waktu pesanan', 'tanggal'], 0),
@@ -123,6 +123,7 @@ class SpreadsheetImporter
             'updated' => $stats['updated'],
             'unchanged' => $stats['unchanged'],
             'deduped_existing' => $stats['deduped_existing'],
+            'skipped_unregistered' => $stats['skipped_unregistered'],
         ];
     }
 
@@ -141,6 +142,15 @@ class SpreadsheetImporter
         $duplicateIds = [];
 
         foreach (Order::query()->withoutGlobalScope('user')->where('user_id', $userId)->orderByDesc('id')->cursor() as $order) {
+            $resolvedStoreId = $order->store_id ?: Store::resolveIdFromMap($stores, $order->nama_toko);
+
+            if ($resolvedStoreId === null) {
+                // Hapus order lama yang tokonya tidak terdaftar di Pengaturan.
+                $duplicateIds[] = $order->id;
+
+                continue;
+            }
+
             $key = $this->orderKey($order->only($rawFields));
 
             if (isset($existing[$key])) {
@@ -163,11 +173,19 @@ class SpreadsheetImporter
         $inserted = 0;
         $updated = 0;
         $unchanged = 0;
+        $skipped_unregistered = 0;
 
         foreach ($rows as $row) {
+            $storeId = Store::resolveIdFromMap($stores, $row['nama_toko'] ?? null);
+
+            if ($storeId === null) {
+                $skipped_unregistered++;
+
+                continue;
+            }
+
             $key = $this->orderKey($row);
             $match = $existing[$key] ?? null;
-            $storeId = Store::resolveIdFromMap($stores, $row['nama_toko'] ?? null);
 
             if ($match === null) {
                 $inserts[] = $row + [
@@ -207,7 +225,7 @@ class SpreadsheetImporter
 
         $deduped_existing = count($duplicateIds);
 
-        return compact('inserted', 'updated', 'unchanged', 'deduped_existing');
+        return compact('inserted', 'updated', 'unchanged', 'deduped_existing', 'skipped_unregistered');
     }
 
     private function importHppSheet(array $rows, int $userId): void
@@ -848,11 +866,30 @@ class SpreadsheetImporter
         return null;
     }
 
+    private function normalizeHeader($value): string
+    {
+        $text = preg_replace('/[\x{00A0}\s]+/u', ' ', trim((string) $value)) ?? '';
+
+        return strtolower(trim($text));
+    }
+
     private function findColIndex(array $headers, array $candidates, int $fallbackIndex): int
     {
         foreach ($candidates as $candidate) {
+            $needle = $this->normalizeHeader($candidate);
+
             foreach ($headers as $idx => $header) {
-                if ($header === $candidate || str_contains($header, $candidate)) {
+                if ($header === $needle) {
+                    return (int) $idx;
+                }
+            }
+        }
+
+        foreach ($candidates as $candidate) {
+            $needle = $this->normalizeHeader($candidate);
+
+            foreach ($headers as $idx => $header) {
+                if ($needle !== '' && str_contains($header, $needle)) {
                     return (int) $idx;
                 }
             }

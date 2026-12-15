@@ -18,3 +18,9 @@ yarn-error.log
 /.idea
 /.vscode
 /nul
+
+# Local runtime / tunnel files
+/cloudflared/
+/database/dumps/*error*.log
+
+/storage/serve.pid

@@ -11,6 +11,7 @@
     $iklanUrl = route($storeRoutes['iklan'], $routeParams);
     $keuanganUrl = route($storeRoutes['keuangan'], $routeParams);
     $saldoUrl = route($storeRoutes['saldo'], $routeParams);
+    $saldoCairUrl = route($storeRoutes['saldo_cair'], $routeParams);
     $keuanganRoute = $storeRoutes['keuangan'];
     $storeLabel = $store === 'Semua Toko' ? 'Semua Toko' : 'Toko '.$store;
 
@@ -48,6 +49,10 @@
            class="px-4 py-2 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
             <i class="fa-solid fa-scale-balanced mr-1.5"></i>Saldo
         </a>
+        <a href="{{ $saldoCairUrl }}"
+           class="px-4 py-2 rounded-xl text-xs font-semibold transition text-slate-600 hover:bg-slate-100">
+            <i class="fa-solid fa-money-bill-wave mr-1.5"></i>Saldo Cair
+        </a>
     </div>
 
     {{-- Header --}}
@@ -77,14 +82,14 @@
     </div>
 
     {{-- Filter bulan --}}
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
         <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-semibold text-slate-600 mr-1 flex items-center gap-2">
                 <i class="fa-solid fa-calendar-days text-slate-400"></i> Bulan
             </span>
             @forelse ($availableMonths as $monthOption)
                 @php $isActiveMonth = $monthOption === $activeMonthKey; @endphp
-                <a href="{{ route($keuanganRoute, array_merge($routeParams, ['month' => $monthOption])) }}"
+                <a href="{{ route($keuanganRoute, array_merge($routeParams, array_filter(['month' => $monthOption, 'date_from' => ($dateFrom ?? '') !== '' ? $dateFrom : null, 'date_to' => ($dateTo ?? '') !== '' ? $dateTo : null]))) }}"
                    class="px-3.5 py-2 rounded-xl text-xs font-bold transition {{ $isActiveMonth ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200' }}">
                     {{ Tanggal::monthLabel($monthOption) }}
                 </a>
@@ -92,6 +97,24 @@
                 <span class="text-xs text-slate-400">Belum ada bulan</span>
             @endforelse
         </div>
+
+        <form action="{{ route($keuanganRoute, $routeParams) }}" method="GET" class="flex flex-wrap items-center gap-2.5">
+            <input type="hidden" name="month" value="{{ $activeMonthKey }}">
+            <span class="text-xs font-semibold text-slate-600 flex items-center gap-2">
+                <i class="fa-solid fa-calendar text-slate-400"></i> Tanggal
+            </span>
+            <input type="date" name="date_from" value="{{ $dateFrom ?? '' }}" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-brand-500">
+            <span class="text-xs text-slate-400">s/d</span>
+            <input type="date" name="date_to" value="{{ $dateTo ?? '' }}" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-brand-500">
+            <button type="submit" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">
+                <i class="fa-solid fa-filter mr-1"></i> Terapkan
+            </button>
+            @if (($dateFrom ?? '') !== '' || ($dateTo ?? '') !== '')
+                <a href="{{ route($keuanganRoute, array_merge($routeParams, array_filter(['month' => $activeMonthKey]))) }}" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200">
+                    Reset Tanggal
+                </a>
+            @endif
+        </form>
     </div>
 
     @if ($activeMonth)

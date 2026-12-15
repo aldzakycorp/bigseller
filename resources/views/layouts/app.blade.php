@@ -41,6 +41,47 @@
 </head>
 <body class="min-h-screen">
 
+    @if (session('preload_cache'))
+        @php
+            $preloadUrls = [
+                route('dashboard'),
+                route('bigseller.index'),
+                route('ads.index'),
+                route('stores.quick'),
+                route('stores.all.order'),
+                route('hpp.index'),
+                route('settings.index'),
+            ];
+            foreach (($sidebarStores ?? collect()) as $s) {
+                $preloadUrls[] = route('stores.show.order', ['store' => $s->slug]);
+                $preloadUrls[] = route('stores.show.keuangan', ['store' => $s->slug]);
+                $preloadUrls[] = route('stores.show.iklan', ['store' => $s->slug]);
+            }
+            $preloadUrls = array_values(array_unique($preloadUrls));
+        @endphp
+        <div id="appPreloadOverlay" class="fixed inset-0 z-[100] bg-slate-950/95 flex items-center justify-center p-6">
+            <div class="w-full max-w-md text-center">
+                <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 shadow-xl shadow-indigo-900/40 mb-5">
+                    <i class="fa-solid fa-boxes-stacked text-2xl text-white"></i>
+                </div>
+                <h2 class="text-xl font-extrabold text-white">Menyiapkan Data Aplikasi</h2>
+                <p class="text-sm text-slate-400 mt-2">Sinkronisasi & download cache agar navigasi berikutnya lebih cepat.</p>
+
+                <div class="mt-6 bg-white/10 rounded-full h-3 overflow-hidden border border-white/10">
+                    <div id="preloadBar" class="h-full bg-gradient-to-r from-indigo-500 to-emerald-400 rounded-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+                <div class="mt-3 flex items-center justify-between text-xs text-slate-300">
+                    <span id="preloadLabel">Memulai sinkronisasi...</span>
+                    <span id="preloadPercent" class="font-bold text-white">0%</span>
+                </div>
+                <p id="preloadDetail" class="mt-2 text-[11px] text-slate-500">0 / {{ count($preloadUrls) }} halaman</p>
+            </div>
+        </div>
+        <script>
+            window.__preloadPages = @json($preloadUrls);
+        </script>
+    @endif
+
     <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
     <div id="sidebarBackdrop" class="fixed inset-0 bg-slate-900/60 z-40 hidden lg:hidden" onclick="toggleSidebar(false)"></div>
@@ -175,22 +216,27 @@
                             request()->routeIs('stores.show.iklan') => 'Iklan Toko '.$currentStoreName,
                             request()->routeIs('stores.show.keuangan') => 'Keuangan Toko '.$currentStoreName,
                             request()->routeIs('stores.show.saldo') => 'Saldo Toko '.$currentStoreName,
+                            request()->routeIs('stores.show.saldo_cair') => 'Saldo Cair Toko '.$currentStoreName,
                             request()->routeIs('stores.clothes.order', 'stores.clothes') => 'Order Toko Clothes',
                             request()->routeIs('stores.clothes.iklan') => 'Iklan Toko Clothes',
                             request()->routeIs('stores.clothes.keuangan') => 'Keuangan Toko Clothes',
                             request()->routeIs('stores.clothes.saldo') => 'Saldo Toko Clothes',
+                            request()->routeIs('stores.clothes.saldo_cair') => 'Saldo Cair Toko Clothes',
                             request()->routeIs('stores.collection.order', 'stores.collection') => 'Order Toko Collection',
                             request()->routeIs('stores.collection.iklan') => 'Iklan Toko Collection',
                             request()->routeIs('stores.collection.keuangan') => 'Keuangan Toko Collection',
                             request()->routeIs('stores.collection.saldo') => 'Saldo Toko Collection',
+                            request()->routeIs('stores.collection.saldo_cair') => 'Saldo Cair Toko Collection',
                             request()->routeIs('stores.hnh.order', 'stores.hnh') => 'Order Toko H&H',
                             request()->routeIs('stores.hnh.iklan') => 'Iklan Toko H&H',
                             request()->routeIs('stores.hnh.keuangan') => 'Keuangan Toko H&H',
                             request()->routeIs('stores.hnh.saldo') => 'Saldo Toko H&H',
+                            request()->routeIs('stores.hnh.saldo_cair') => 'Saldo Cair Toko H&H',
                             request()->routeIs('stores.all.order') => 'Order Semua Toko',
                             request()->routeIs('stores.all.iklan') => 'Iklan Semua Toko',
                             request()->routeIs('stores.all.keuangan') => 'Keuangan Semua Toko',
                             request()->routeIs('stores.all.saldo') => 'Saldo Semua Toko',
+                            request()->routeIs('stores.all.saldo_cair') => 'Saldo Cair Semua Toko',
                             request()->routeIs('hpp.*') => 'Database HPP',
                             request()->routeIs('formula') => 'Referensi Rumus Excel',
                             request()->routeIs('settings.*') => 'Pengaturan',
@@ -199,7 +245,7 @@
                     @endphp
                     <div>
                         <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">BigSeller Processor</p>
-                        <h1 class="text-sm font-bold text-slate-900">{{ $pageTitle }}</h1>
+                        <h1 id="pageTitle" class="text-sm font-bold text-slate-900">{{ $pageTitle }}</h1>
                     </div>
                     <div class="flex items-center gap-2">
                         <a href="{{ route('bigseller.index') }}" class="px-3 py-2 rounded-xl text-xs font-semibold bg-brand-50 text-brand-700 hover:bg-brand-100 transition flex items-center gap-1.5">
@@ -223,7 +269,7 @@
                 </div>
             </header>
 
-            <main class="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6">
+            <main id="appMain" class="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6" data-page-url="{{ request()->fullUrl() }}">
                 <div class="max-w-[1600px] mx-auto">
                     @yield('content')
                 </div>
@@ -306,6 +352,128 @@
             showToast(@json($errors->first()), 'error');
         @endif
     </script>
-    @stack('scripts')
+    <div id="pageScripts" data-page-url="{{ request()->fullUrl() }}">
+        @stack('scripts')
+    </div>
+    <script src="{{ asset('js/perf-cache.js') }}"></script>
+    @if (session('preload_cache'))
+    <script>
+        (async function () {
+            const urls = Array.isArray(window.__preloadPages) ? window.__preloadPages : [];
+            const bar = document.getElementById('preloadBar');
+            const label = document.getElementById('preloadLabel');
+            const percent = document.getElementById('preloadPercent');
+            const detail = document.getElementById('preloadDetail');
+            const overlay = document.getElementById('appPreloadOverlay');
+            const total = urls.length || 1;
+            let done = 0;
+
+            function setProgress(text) {
+                const pct = Math.round((done / total) * 100);
+                if (bar) bar.style.width = pct + '%';
+                if (percent) percent.textContent = pct + '%';
+                if (label && text) label.textContent = text;
+                if (detail) detail.textContent = done + ' / ' + total + ' halaman';
+            }
+
+            function cacheKey(url) {
+                try {
+                    const u = new URL(url, window.location.origin);
+                    u.hash = '';
+                    return 'bs:page:' + u.pathname + u.search;
+                } catch { return null; }
+            }
+
+            function fetchWithTimeout(url, options = {}, ms = 15000) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), ms);
+                return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+            }
+
+            async function fetchAndCache(url) {
+                const target = new URL(url, window.location.origin);
+                const res = await fetchWithTimeout(target.pathname + target.search, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+                    credentials: 'same-origin'
+                }, 15000);
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const html = await res.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const main = doc.getElementById('appMain');
+                const scripts = doc.getElementById('pageScripts');
+                const title = doc.getElementById('pageTitle');
+                if (!main) return;
+                const payload = {
+                    url: target.pathname + target.search,
+                    title: doc.title || document.title,
+                    pageTitle: title ? title.textContent : '',
+                    mainHtml: main.innerHTML,
+                    scriptsHtml: scripts ? scripts.innerHTML : '',
+                    ts: Date.now()
+                };
+                const k = cacheKey(url);
+                if (k) {
+                    try { localStorage.setItem(k, JSON.stringify(payload)); } catch {}
+                }
+            }
+
+            try {
+                setProgress('Sinkronisasi data...');
+                let serverVersion = '';
+                // Sinkronisasi versi/data awal
+                try {
+                    const v = await fetchWithTimeout('/api/sync/version', { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' }, 10000);
+                    if (v.ok) {
+                        const data = await v.json();
+                        serverVersion = data.version || '';
+                    }
+                } catch {}
+
+                const localVersion = localStorage.getItem('bs:sync:version') || '';
+                const hasCache = urls.some((url) => {
+                    try {
+                        const u = new URL(url, window.location.origin);
+                        return !!localStorage.getItem('bs:page:' + u.pathname + u.search);
+                    } catch { return false; }
+                });
+
+                // Jika cache browser sudah ada dan versi sama, lewati download ulang
+                if (serverVersion && localVersion && serverVersion === localVersion && hasCache) {
+                    done = total;
+                    setProgress('Cache browser sudah siap...');
+                    if (bar) bar.style.width = '100%';
+                    if (percent) percent.textContent = '100%';
+                    if (detail) detail.textContent = total + ' / ' + total + ' halaman';
+                } else {
+                    if (serverVersion) localStorage.setItem('bs:sync:version', serverVersion);
+
+                    // Prefetch halaman penting secara berurutan (stabil)
+                    for (const url of urls) {
+                        const labelText = 'Memuat cache: ' + (new URL(url, window.location.origin).pathname);
+                        setProgress(labelText);
+                        try { await fetchAndCache(url); } catch {}
+                        done++;
+                        setProgress(labelText);
+                    }
+                }
+
+                setProgress('Selesai. Menyiapkan dashboard...');
+                if (bar) bar.style.width = '100%';
+                if (percent) percent.textContent = '100%';
+                if (detail) detail.textContent = total + ' / ' + total + ' halaman';
+
+                try {
+                    await fetch('{{ route('preload.done') }}', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': window.csrfToken, 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                        credentials: 'same-origin'
+                    });
+                } catch {}
+            } finally {
+                setTimeout(() => { if (overlay) overlay.style.display = 'none'; }, 350);
+            }
+        })();
+    </script>
+    @endif
 </body>
 </html>

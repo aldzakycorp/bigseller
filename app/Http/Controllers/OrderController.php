@@ -23,7 +23,14 @@ class OrderController extends Controller
 
     public function index()
     {
-        $orders = Order::query()->orderByDesc('waktu_pesanan')->orderByDesc('id')->get();
+        $stores = Store::query()->orderBy('sort_order')->orderBy('id')->get();
+        $storeIds = $stores->pluck('id')->all();
+
+        $orders = Order::query()
+            ->whereIn('store_id', $storeIds)
+            ->orderByDesc('waktu_pesanan')
+            ->orderByDesc('id')
+            ->get();
 
         $months = [];
 
@@ -45,32 +52,19 @@ class OrderController extends Controller
         $months = Rekap::sortMonths($months);
         $totals = Rekap::metrics($orders, collect());
 
-        $stores = Store::query()->orderBy('sort_order')->orderBy('id')->get();
-
         $byStore = [];
         foreach ($stores as $store) {
             $byStore[$store->name] = 0;
         }
 
         foreach ($orders as $order) {
-            $store = $order->store_id ? $stores->firstWhere('id', (int) $order->store_id) : null;
+            $store = $this->matchOrderStore($stores, $order);
 
             if (! $store) {
-                $name = strtolower((string) $order->nama_toko);
-
-                $store = $stores->first(function ($s) use ($name) {
-                    foreach ($s->orderTerms() as $term) {
-                        if ($term !== '' && str_contains($name, strtolower($term))) {
-                            return true;
-                        }
-                    }
-
-                    return false;
-                });
+                continue;
             }
 
-            $group = $store?->name ?? 'Lainnya';
-            $byStore[$group] = ($byStore[$group] ?? 0) + 1;
+            $byStore[$store->name] = ($byStore[$store->name] ?? 0) + 1;
         }
 
         return view('bigseller', [
@@ -95,6 +89,10 @@ class OrderController extends Controller
 
             if ($result['duplicates'] > 0) {
                 $message .= " {$result['duplicates']} baris duplikat dilewati.";
+            }
+
+            if (($result['skipped_unregistered'] ?? 0) > 0) {
+                $message .= " {$result['skipped_unregistered']} baris dari toko tidak terdaftar dilewati.";
             }
 
             return back()->with('success', $message);
@@ -209,13 +207,14 @@ class OrderController extends Controller
 
     public function export()
     {
-        $orders = Order::query()->orderBy('id')->get();
+        $stores = Store::query()->orderBy('sort_order')->orderBy('id')->get();
+        $storeIds = $stores->pluck('id')->all();
+
+        $orders = Order::query()->whereIn('store_id', $storeIds)->orderBy('id')->get();
 
         if ($orders->isEmpty()) {
             return back()->with('error', 'Tidak ada data pesanan untuk diekspor.');
         }
-
-        $stores = Store::query()->orderBy('sort_order')->orderBy('id')->get();
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
@@ -283,15 +282,21 @@ class OrderController extends Controller
                 continue;
             }
 
-            $group = $this->matchOrderStore($stores, $r)?->name ?? 'Lainnya';
-            $summary[$group] ??= ['omset' => 0.0, 'ads' => 0.0];
-            $summary[$group]['omset'] += (float) $r->omset;
+            $matchedStore = $this->matchOrderStore($stores, $r);
+            if (! $matchedStore) {
+                continue;
+            }
+
+            $summary[$matchedStore->name]['omset'] += (float) $r->omset;
         }
 
-        foreach (AdRecord::query()->cursor() as $ad) {
-            $group = $this->matchAdStore($stores, $ad)?->name ?? 'Lainnya';
-            $summary[$group] ??= ['omset' => 0.0, 'ads' => 0.0];
-            $summary[$group]['ads'] += (float) $ad->cost;
+        foreach (AdRecord::query()->whereIn('store_id', $storeIds)->cursor() as $ad) {
+            $matchedStore = $this->matchAdStore($stores, $ad);
+            if (! $matchedStore) {
+                continue;
+            }
+
+            $summary[$matchedStore->name]['ads'] += (float) $ad->cost;
         }
 
         $adsRow = 3;

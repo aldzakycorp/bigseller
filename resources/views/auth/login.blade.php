@@ -35,6 +35,13 @@
                 </div>
             @endif
 
+            @if (session('error'))
+                <div class="mb-5 flex items-center gap-2.5 bg-amber-500/15 border border-amber-500/30 rounded-xl px-4 py-3 text-sm text-amber-200">
+                    <i class="fa-solid fa-triangle-exclamation shrink-0"></i>
+                    <span>{{ session('error') }}</span>
+                </div>
+            @endif
+
             <div class="grid grid-cols-2 gap-1 bg-white/5 border border-white/10 rounded-xl p-1 mb-6">
                 <a href="{{ route('login', ['tab' => 'login']) }}"
                    class="py-2.5 rounded-lg text-xs font-bold text-center transition {{ $activeTab === 'login' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30' : 'text-slate-400 hover:text-white hover:bg-white/5' }}">
